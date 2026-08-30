@@ -52,12 +52,8 @@ jobs:
             echo "exists=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Publish to NPM
-        if: steps.check_tag.outputs.exists == 'false'
-        run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
+      # Tag + release the GitHub Action FIRST so a flaky/expired npm token can
+      # never block consumers pinned to @v1 / @vX.Y.Z. NPM publish is decoupled below.
       - name: Create Release Tag
         if: steps.check_tag.outputs.exists == 'false'
         run: |
@@ -70,3 +66,18 @@ jobs:
         run: |
           git tag -f v1
           git push -f origin v1
+
+      - name: Check if version is on NPM
+        id: check_npm
+        run: |
+          if npm view "decision-guardian@${{ steps.version.outputs.VERSION }}" version >/dev/null 2>&1; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Publish to NPM
+        if: steps.check_npm.outputs.exists == 'false'
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
